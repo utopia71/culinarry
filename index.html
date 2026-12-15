@@ -140,7 +140,16 @@
         <h2 id="recipes-title">Рецепты</h2>
         <p id="results-count" aria-live="polite"></p>
         <button id="retry-load" type="button" hidden>Повторить загрузку</button>
+        <section aria-labelledby="recent-title">
+          <h2 id="recent-title">Недавно просмотренные</h2>
+          <div id="recent-recipes"></div>
+        </section>
         <div id="recipe-list" class="recipe-grid"></div>
+        <div class="pagination" id="pagination">
+          <button type="button" id="prev-page">Назад</button>
+          <span id="page-info">Страница 1</span>
+          <button type="button" id="next-page">Вперёд</button>
+        </div>
       </section>
     </main>
   </body>

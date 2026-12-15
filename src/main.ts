@@ -25,7 +25,9 @@ import {
   isValidImageUrl,
   toggleReviewLike,
   sortRecipes,
+  paginate,
 } from "./recipes.js";
+import { addRecentRecipe, getRecentRecipes } from "./recent.js";
 import {
   searchInput,
   categoryFilter,
@@ -61,9 +63,19 @@ import {
   editMessage,
   sortKeySelect,
   sortDirectionSelect,
+  pagination,
+  prevPageButton,
+  nextPageButton,
+  pageInfo,
+  recentRecipesContainer,
+  renderRecentRecipes,
+  resultsCount,
 } from "./ui.js";
 let recipes: Recipe[] = [];
 let editingRecipeId: string | null = null;
+let editFormDirty = false;
+let currentPage = 1;
+const PAGE_SIZE = 6;
 function getFilter(): RecipeFilter {
   return {
     query: searchInput.value,
@@ -78,13 +90,34 @@ function persistAndRender(): void {
   render();
 }
 const debouncedRender = debounce(() => render(), 250);
-searchInput.addEventListener("input", debouncedRender);
-categoryFilter.addEventListener("change", render);
-favoritesOnly.addEventListener("change", render);
-min30Only.addEventListener("change", render);
-cookingTimeSort.addEventListener("change", render);
-sortKeySelect.addEventListener("change", render);
-sortDirectionSelect.addEventListener("change", render);
+searchInput.addEventListener("input", () => {
+  currentPage = 1;
+  debouncedRender();
+});
+categoryFilter.addEventListener("change", () => {
+  currentPage = 1;
+  render();
+});
+favoritesOnly.addEventListener("change", () => {
+  currentPage = 1;
+  render();
+});
+min30Only.addEventListener("change", () => {
+  currentPage = 1;
+  render();
+});
+cookingTimeSort.addEventListener("change", () => {
+  currentPage = 1;
+  render();
+});
+sortKeySelect.addEventListener("change", () => {
+  currentPage = 1;
+  render();
+});
+sortDirectionSelect.addEventListener("change", () => {
+  currentPage = 1;
+  render();
+});
 clearFiltersButton.addEventListener("click", () => {
   searchInput.value = "";
   categoryFilter.value = "Все";
@@ -93,6 +126,7 @@ clearFiltersButton.addEventListener("click", () => {
   cookingTimeSort.value = "none";
   sortKeySelect.value = "title";
   sortDirectionSelect.value = "asc";
+  currentPage = 1;
   render();
 });
 
@@ -106,6 +140,7 @@ function resetForm(): void {
 function editRecipe(id: string): void {
   const recipe = recipes.find((item) => item.id === id);
   if (!recipe) return;
+  editFormDirty = false;
   editRecipeId.value = recipe.id;
   editRecipeTitle.value = recipe.title;
   editRecipeCategory.value = recipe.category;
@@ -119,11 +154,55 @@ function editRecipe(id: string): void {
   editRecipeTitle.focus();
 }
 
+editRecipeForm.addEventListener("input", () => {
+  editFormDirty = true;
+});
+
 cancelEditButton.addEventListener("click", () => {
+  if (editFormDirty && !window.confirm("Отменить несохранённые изменения?")) {
+    return;
+  }
   editRecipeForm.reset();
   editRecipeForm.hidden = true;
+  editFormDirty = false;
   editMessage.textContent = "Редактирование отменено.";
 });
+
+window.addEventListener("beforeunload", (event: BeforeUnloadEvent) => {
+  if (!editFormDirty) return;
+  event.preventDefault();
+  event.returnValue = "";
+});
+
+prevPageButton.addEventListener("click", () => {
+  if (currentPage > 1) {
+    currentPage -= 1;
+    render();
+  }
+});
+
+nextPageButton.addEventListener("click", () => {
+  currentPage += 1;
+  render();
+});
+
+function showRecipeDetails(id: string): void {
+  const recipe = recipes.find((item) => item.id === id);
+  if (!recipe) return;
+
+  addRecentRecipe(recipe.id);
+  renderRecentRecipes(getRecentRecipes(recipes));
+
+  window.alert(
+    `Название: ${recipe.title}\n` +
+      `Категория: ${recipe.category}\n` +
+      `Время: ${recipe.cookingTime} мин.\n` +
+      `Порций: ${recipe.servings}\n` +
+      `Ингредиенты: ${recipe.ingredients.join(", ")}\n` +
+      `Приготовление: ${recipe.instructions}`,
+  );
+}
+
 recipeList.addEventListener("click", async (event: MouseEvent) => {
   const target = event.target;
   if (!(target instanceof HTMLElement)) return;
@@ -157,6 +236,9 @@ recipeList.addEventListener("click", async (event: MouseEvent) => {
     } else if (action === "edit") {
       editRecipe(id);
       return;
+    } else if (action === "details") {
+      showRecipeDetails(id);
+      return;
     } else {
       return;
     }
@@ -164,6 +246,15 @@ recipeList.addEventListener("click", async (event: MouseEvent) => {
   } catch (error) {
     formMessage.textContent = `Не удалось сохранить изменение: ${errorMessage(error)}`;
   }
+});
+
+recentRecipesContainer.addEventListener("click", (event: MouseEvent) => {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return;
+  const button = target.closest<HTMLButtonElement>("button[data-action='details']");
+  if (!button) return;
+  const id = button.dataset.id;
+  if (id) showRecipeDetails(id);
 });
 
 editRecipeForm.addEventListener("submit", async (event: SubmitEvent) => {
@@ -198,6 +289,7 @@ editRecipeForm.addEventListener("submit", async (event: SubmitEvent) => {
     );
     editRecipeForm.reset();
     editRecipeForm.hidden = true;
+    editFormDirty = false;
     editMessage.textContent = "Изменения сохранены.";
     persistAndRender();
   } catch (error) {
@@ -326,11 +418,13 @@ function render(): void {
   switch (state.status) {
     case "loading":
       renderMessage("Загрузка рецептов...");
+      pagination.hidden = true;
       break;
     
     case "error":
       renderMessage(`Не удалось загрузить рецепты: ${state.message}`);
       retryLoadButton.hidden = false;
+      pagination.hidden = true;
       break;
     
     case "success": {
@@ -342,7 +436,16 @@ function render(): void {
         sortKeySelect.value as RecipeSortKey,
         sortDirectionSelect.value as "asc" | "desc",
       );
-      renderRecipes(sorted);
+      const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
+      currentPage = Math.min(currentPage, totalPages);
+      const visibleRecipes = paginate(sorted, currentPage, PAGE_SIZE);
+      renderRecipes(visibleRecipes);
+      resultsCount.textContent = `Найдено рецептов: ${sorted.length}`;
+      pagination.hidden = sorted.length <= PAGE_SIZE;
+      pageInfo.textContent = `Страница ${currentPage} из ${totalPages}`;
+      prevPageButton.disabled = currentPage === 1;
+      nextPageButton.disabled = currentPage === totalPages;
+      renderRecentRecipes(getRecentRecipes(recipes));
       break;
     }
     

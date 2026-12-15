@@ -42,6 +42,86 @@
       ],
       "instructions": "Нарезать яблоки, добавить корицу и запечь.",
       "favorite": false
+    },
+    {
+      "id": "recipe-4",
+      "title": "Борщ",
+      "category": "Обед",
+      "servings": 6,
+      "cookingTime": 60,
+      "ingredients": [
+        "свекла",
+        "картофель",
+        "капуста",
+        "морковь",
+        "мясо"
+      ],
+      "instructions": "Варить мясо, добавить овощи и довести до готовности.",
+      "favorite": false,
+      "reviews": []
+    },
+    {
+      "id": "recipe-5",
+      "title": "Курица с овощами",
+      "category": "Ужин",
+      "servings": 4,
+      "cookingTime": 45,
+      "ingredients": [
+        "курица",
+        "баклажан",
+        "кабачок",
+        "перец"
+      ],
+      "instructions": "Запечь курицу и овощи в духовке.",
+      "favorite": true,
+      "reviews": []
+    },
+    {
+      "id": "recipe-6",
+      "title": "Паста с томатами",
+      "category": "Ужин",
+      "servings": 2,
+      "cookingTime": 20,
+      "ingredients": [
+        "паста",
+        "помидоры",
+        "чеснок",
+        "сыр"
+      ],
+      "instructions": "Сварить пасту и смешать с томатным соусом.",
+      "favorite": false,
+      "reviews": []
+    },
+    {
+      "id": "recipe-7",
+      "title": "Овсяная каша",
+      "category": "Завтрак",
+      "servings": 2,
+      "cookingTime": 10,
+      "ingredients": [
+        "овсяные хлопья",
+        "молоко",
+        "банан"
+      ],
+      "instructions": "Варить овсяные хлопья с молоком и добавить банан.",
+      "favorite": false,
+      "reviews": []
+    },
+    {
+      "id": "recipe-8",
+      "title": "Шоколадный кекс",
+      "category": "Десерт",
+      "servings": 8,
+      "cookingTime": 40,
+      "ingredients": [
+        "мука",
+        "какао",
+        "яйца",
+        "сахар"
+      ],
+      "instructions": "Замесить тесто и выпекать до готовности.",
+      "favorite": false,
+      "reviews": []
     }
   ]
 }
