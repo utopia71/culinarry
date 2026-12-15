@@ -1,7 +1,7 @@
 import type { NewRecipe, Recipe, RecipeUpdate } from "./types.js";
 import { parseRecipe, parseRecipes } from "./parse.js";
 
-const API_URL = "http://localhost:3001/recipes";
+const API_URL = "http://localhost:3001/api/recipes";
 
 async function request<T>(
   url: string,
