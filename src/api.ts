@@ -8,7 +8,10 @@ async function request<T>(
   init: RequestInit | undefined,
   parser: (data: unknown) => T,
 ): Promise<T> {
-  const response = await fetch(url, init);
+  const response = await fetch(url, {
+    ...init,
+    credentials: "include",
+  });
   
   if (!response.ok) {
     throw new Error(`Сервер вернул ошибку: ${response.status}`);
@@ -52,6 +55,7 @@ export async function updateRecipeApi(
 export async function deleteRecipeApi(id: string): Promise<void> {
   const response = await fetch(`${API_URL}/${encodeURIComponent(id)}`, {
     method: "DELETE",
+    credentials: "include",
   });
   if (!response.ok) {
     throw new Error(`Сервер вернул ошибку: ${response.status}`);

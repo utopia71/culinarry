@@ -12,7 +12,7 @@
   
     // For nodejs:
     "noEmitOnError": true,
-    "lib": ["ES2020", "DOM"],
+    "lib": ["ES2020", "DOM", "DOM.Iterable"],
     // "types": ["node"],
     // and npm install -D @types/node
 

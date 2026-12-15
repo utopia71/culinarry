@@ -1,4 +1,5 @@
 import type { LoadState } from "./state.js";
+import { initAuth } from "./auth.js";
 import { assertNever, errorMessage } from "./state.js";
 import {
   createRecipeApi,
@@ -470,4 +471,6 @@ retryLoadButton.addEventListener("click", () => {
   void init();
 });
 
-void init();
+initAuth(() => {
+  void init();
+});

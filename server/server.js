@@ -1,15 +1,79 @@
 import express from "express";
 import cors from "cors";
+import cookieParser from "cookie-parser";
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
 import "dotenv/config";
 import { randomUUID } from "crypto";
 import { pool, initializeDatabase } from "./db.js";
 
 const app = express();
 const port = Number(process.env.PORT || 3001);
+const clientOrigin = process.env.CLIENT_ORIGIN || "http://localhost:3000";
+const jwtSecret = process.env.JWT_SECRET;
 const categories = ["Завтрак", "Обед", "Ужин", "Десерт"];
 
-app.use(cors());
+if (!jwtSecret) {
+  throw new Error("JWT_SECRET не задан в файле .env");
+}
+
+app.use(cors({
+  origin: clientOrigin,
+  credentials: true,
+}));
 app.use(express.json());
+app.use(cookieParser());
+
+const cookieName = "culinary_token";
+
+function setAuthCookie(response, userId) {
+  const token = jwt.sign({ userId }, jwtSecret, { expiresIn: "1h" });
+  response.cookie(cookieName, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "strict",
+    maxAge: 60 * 60 * 1000,
+    path: "/",
+  });
+}
+
+function clearAuthCookie(response) {
+  response.clearCookie(cookieName, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "strict",
+    path: "/",
+  });
+}
+
+function requireAuth(request, response, next) {
+  const token = request.cookies?.[cookieName];
+  if (!token) {
+    response.status(401).json({ error: "Необходима авторизация" });
+    return;
+  }
+  try {
+    const payload = jwt.verify(token, jwtSecret);
+    if (!payload || typeof payload !== "object" ||
+        !Number.isInteger(payload.userId)) {
+      response.status(401).json({ error: "Недействительный токен" });
+      return;
+    }
+    request.user = { id: payload.userId };
+    next();
+  } catch {
+    response.status(401).json({ error: "Недействительный или истекший токен" });
+  }
+}
+
+function publicUser(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    createdAt: row.created_at,
+  };
+}
 
 function normalizeRecipe(row) {
   let ingredients = row.ingredients;
@@ -21,7 +85,6 @@ function normalizeRecipe(row) {
     }
   }
   if (!Array.isArray(ingredients)) ingredients = [];
-
   return {
     id: String(row.id),
     title: row.title,
@@ -39,28 +102,20 @@ function validateRecipe(body, partial = false) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     throw new Error("Тело запроса должно быть объектом");
   }
-
   const allowed = [
-    "title",
-    "category",
-    "servings",
-    "cookingTime",
-    "ingredients",
-    "instructions",
-    "favorite",
+    "title", "category", "servings", "cookingTime",
+    "ingredients", "instructions", "favorite", "reviews", "imageUrl",
   ];
   const unknown = Object.keys(body).filter((key) => !allowed.includes(key));
   if (unknown.length > 0) {
     throw new Error(`Неизвестные поля: ${unknown.join(", ")}`);
   }
-
   const required = ["title", "category", "servings", "cookingTime", "ingredients", "instructions"];
   if (!partial) {
     for (const key of required) {
       if (body[key] === undefined) throw new Error(`Поле "${key}" обязательно`);
     }
   }
-
   if (body.title !== undefined &&
       (typeof body.title !== "string" ||
        !body.title.trim() ||
@@ -92,15 +147,132 @@ function validateRecipe(body, partial = false) {
   }
 }
 
+app.post("/api/auth/register", async (request, response) => {
+  try {
+    const { name, email, password, confirmPassword } = request.body || {};
+    if (typeof name !== "string" || !name.trim()) {
+      response.status(400).json({ error: "Укажите имя" });
+      return;
+    }
+    if (typeof email !== "string" || !email.trim()) {
+      response.status(400).json({ error: "Укажите email" });
+      return;
+    }
+    if (typeof password !== "string" || password.length < 8) {
+      response.status(400).json({ error: "Пароль должен содержать не менее восьми символов" });
+      return;
+    }
+    if (typeof confirmPassword === "string" &&
+        password !== confirmPassword) {
+      response.status(400).json({ error: "Пароли не совпадают" });
+      return;
+    }
+    if (new TextEncoder().encode(password).length > 72) {
+      response.status(400).json({ error: "Пароль не должен превышать 72 байта" });
+      return;
+    }
+    const normalizedEmail = email.trim().toLowerCase();
+    const passwordHash = await bcrypt.hash(password, 12);
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [result] = await connection.execute(
+        "INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)",
+        [name.trim(), normalizedEmail, passwordHash],
+      );
+      const userId = result.insertId;
+      await connection.execute(
+        "UPDATE recipes SET user_id = ? WHERE user_id IS NULL",
+        [userId],
+      );
+      await connection.commit();
+      setAuthCookie(response, userId);
+      response.status(201).json({
+        user: { id: userId, name: name.trim(), email: normalizedEmail },
+      });
+    } catch (error) {
+      await connection.rollback();
+      if (error.code === "ER_DUP_ENTRY") {
+        response.status(409).json({ error: "Этот email уже зарегистрирован" });
+        return;
+      }
+      throw error;
+    } finally {
+      connection.release();
+    }
+  } catch (error) {
+    response.status(500).json({ error: error.message || "Ошибка регистрации" });
+  }
+});
+
+app.post("/api/auth/login", async (request, response) => {
+  const { email, password } = request.body || {};
+  if (typeof email !== "string" || typeof password !== "string") {
+    response.status(400).json({ error: "Укажите email и пароль" });
+    return;
+  }
+  try {
+    const [rows] = await pool.execute(
+      "SELECT id, name, email, password_hash, created_at FROM users WHERE email = ?",
+      [email.trim().toLowerCase()],
+    );
+    if (rows.length === 0) {
+      response.status(401).json({ error: "Неверная почта или пароль" });
+      return;
+    }
+    const isCorrect = await bcrypt.compare(password, rows[0].password_hash);
+    if (!isCorrect) {
+      response.status(401).json({ error: "Неверная почта или пароль" });
+      return;
+    }
+    setAuthCookie(response, rows[0].id);
+    response.json({ user: publicUser(rows[0]) });
+  } catch (error) {
+    response.status(500).json({ error: error.message || "Ошибка входа" });
+  }
+});
+
+app.get("/api/auth/me", requireAuth, async (request, response) => {
+  try {
+    const [rows] = await pool.execute(
+      "SELECT id, name, email, created_at FROM users WHERE id = ?",
+      [request.user.id],
+    );
+    if (rows.length === 0) {
+      clearAuthCookie(response);
+      response.status(401).json({ error: "Пользователь не найден" });
+      return;
+    }
+    response.json({ user: publicUser(rows[0]) });
+  } catch (error) {
+    response.status(500).json({ error: error.message || "Ошибка проверки пользователя" });
+  }
+});
+
+app.post("/api/auth/logout", (request, response) => {
+  clearAuthCookie(response);
+  response.json({ message: "Вы вышли из аккаунта" });
+});
+
+app.use("/api/recipes", requireAuth);
+
+async function findRecipe(id, userId) {
+  const [rows] = await pool.execute(
+    "SELECT * FROM recipes WHERE id = ? AND user_id = ?",
+    [id, userId],
+  );
+  return rows[0] || null;
+}
+
 app.get("/api/recipes", async (request, response, next) => {
   try {
     const search = typeof request.query.search === "string"
       ? request.query.search.trim()
       : "";
-    let sql = "SELECT * FROM recipes";
-    const params = [];
+    let sql = "SELECT * FROM recipes WHERE user_id = ?";
+    const params = [request.user.id];
     if (search) {
-      sql += " WHERE title LIKE ? OR instructions LIKE ? OR ingredients LIKE ?";
+      sql += " AND (title LIKE ? OR instructions LIKE ? OR ingredients LIKE ?)";
       const pattern = `%${search}%`;
       params.push(pattern, pattern, pattern);
     }
@@ -112,6 +284,15 @@ app.get("/api/recipes", async (request, response, next) => {
   }
 });
 
+app.get("/api/recipes/:id", async (request, response) => {
+  const recipe = await findRecipe(request.params.id, request.user.id);
+  if (!recipe) {
+    response.status(404).json({ error: "Рецепт не найден" });
+    return;
+  }
+  response.json(normalizeRecipe(recipe));
+});
+
 app.post("/api/recipes", async (request, response, next) => {
   try {
     validateRecipe(request.body);
@@ -119,8 +300,8 @@ app.post("/api/recipes", async (request, response, next) => {
     const recipe = request.body;
     await pool.execute(
       `INSERT INTO recipes
-       (id, title, category, servings, cookingTime, ingredients, instructions, favorite)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, title, category, servings, cookingTime, ingredients, instructions, favorite, user_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         recipe.title.trim(),
@@ -130,6 +311,7 @@ app.post("/api/recipes", async (request, response, next) => {
         JSON.stringify(recipe.ingredients),
         recipe.instructions.trim(),
         recipe.favorite ?? false,
+        request.user.id,
       ],
     );
     const [rows] = await pool.execute("SELECT * FROM recipes WHERE id = ?", [id]);
@@ -142,24 +324,14 @@ app.post("/api/recipes", async (request, response, next) => {
 app.patch("/api/recipes/:id", async (request, response, next) => {
   try {
     validateRecipe(request.body, true);
-    const { id } = request.params;
-    const [existingRows] = await pool.execute(
-      "SELECT * FROM recipes WHERE id = ?",
-      [id],
-    );
-    if (existingRows.length === 0) {
+    const recipe = await findRecipe(request.params.id, request.user.id);
+    if (!recipe) {
       response.status(404).json({ error: "Рецепт не найден" });
       return;
     }
-
     const fields = [
-      "title",
-      "category",
-      "servings",
-      "cookingTime",
-      "ingredients",
-      "instructions",
-      "favorite",
+      "title", "category", "servings", "cookingTime",
+      "ingredients", "instructions", "favorite",
     ];
     const updates = [];
     const values = [];
@@ -173,15 +345,19 @@ app.patch("/api/recipes/:id", async (request, response, next) => {
             : request.body[field]);
       }
     }
+    if (Object.prototype.hasOwnProperty.call(request.body, "reviews")) {
+      updates.push("reviews = ?");
+      values.push(JSON.stringify(request.body.reviews));
+    }
     if (updates.length > 0) {
-      values.push(id);
+      values.push(request.params.id, request.user.id);
       await pool.execute(
-        `UPDATE recipes SET ${updates.join(", ")} WHERE id = ?`,
+        `UPDATE recipes SET ${updates.join(", ")} WHERE id = ? AND user_id = ?`,
         values,
       );
     }
-    const [rows] = await pool.execute("SELECT * FROM recipes WHERE id = ?", [id]);
-    response.json(normalizeRecipe(rows[0]));
+    const updated = await findRecipe(request.params.id, request.user.id);
+    response.json(normalizeRecipe(updated));
   } catch (error) {
     next(error);
   }
@@ -189,10 +365,9 @@ app.patch("/api/recipes/:id", async (request, response, next) => {
 
 app.delete("/api/recipes/:id", async (request, response, next) => {
   try {
-    const { id } = request.params;
     const [result] = await pool.execute(
-      "DELETE FROM recipes WHERE id = ?",
-      [id],
+      "DELETE FROM recipes WHERE id = ? AND user_id = ?",
+      [request.params.id, request.user.id],
     );
     if (result.affectedRows === 0) {
       response.status(404).json({ error: "Рецепт не найден" });

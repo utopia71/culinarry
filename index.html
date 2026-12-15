@@ -13,7 +13,38 @@
       <h1>Кулинарная книга</h1>
       <p>Рецепты на каждый день</p>
     </header>
-    <main>
+    <section id="auth-panel" class="auth-panel">
+      <h2 id="auth-title">Вход в кулинарную книгу</h2>
+      <form id="login-form" class="auth-form">
+        <label for="login-email">Email</label>
+        <input id="login-email" name="email" type="email" autocomplete="email" required />
+        <label for="login-password">Пароль</label>
+        <input id="login-password" name="password" type="password" autocomplete="current-password" required />
+        <button type="submit">Войти</button>
+        <p id="login-message" class="auth-message" role="status"></p>
+      </form>
+      <button id="show-register" type="button" class="auth-switch">Создать аккаунт</button>
+
+      <form id="register-form" class="auth-form" hidden>
+        <label for="register-name">Имя</label>
+        <input id="register-name" name="name" maxlength="80" required />
+        <label for="register-email">Email</label>
+        <input id="register-email" name="email" type="email" autocomplete="email" required />
+        <label for="register-password">Пароль</label>
+        <input id="register-password" name="password" type="password" minlength="8" autocomplete="new-password" required />
+        <label for="register-password-confirm">Повторите пароль</label>
+        <input id="register-password-confirm" name="passwordConfirm" type="password" minlength="8" autocomplete="new-password" required />
+        <button type="submit">Создать аккаунт</button>
+        <p id="register-message" class="auth-message" role="status"></p>
+      </form>
+      <button id="show-login" type="button" class="auth-switch" hidden>У меня уже есть аккаунт</button>
+    </section>
+
+    <main id="main-content" hidden>
+      <div class="user-bar">
+        <span id="user-name"></span>
+        <button id="logout-button" type="button">Выйти</button>
+      </div>
       <section aria-labelledby="search-title">
         <h2 id="search-title">Найти рецепт</h2>
         <label for="search">Название</label>

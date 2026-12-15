@@ -112,3 +112,39 @@ select {
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+.auth-panel {
+  max-width: 460px;
+  margin: 32px auto;
+}
+
+.auth-form {
+  display: grid;
+  gap: 8px;
+}
+
+.auth-form[hidden],
+.auth-switch[hidden],
+.auth-panel[hidden] {
+  display: none;
+}
+
+.auth-switch {
+  margin-top: 12px;
+  width: 100%;
+}
+
+.auth-message {
+  min-height: 20px;
+  color: #a32626;
+}
+
+.user-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 16px 0;
+  padding: 12px 16px;
+  background: #e2eee5;
+  border-radius: 12px;
+}
