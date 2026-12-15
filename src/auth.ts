@@ -33,6 +33,7 @@ export async function registerUser(
   name: string,
   email: string,
   password: string,
+  confirmPassword: string = password,
 ): Promise<AuthUser> {
   const data = await authRequest<{ user: AuthUser }>(
     "http://localhost:3001/api/auth/register",
@@ -42,7 +43,7 @@ export async function registerUser(
         name,
         email,
         password,
-        confirmPassword: password,
+        confirmPassword,
       }),
     },
   );
@@ -156,7 +157,7 @@ export function initAuth(onAuthenticated: (user: AuthUser) => void): void {
       return;
     }
     try {
-      const user = await registerUser(name, email, password);
+      const user = await registerUser(name, email, password, passwordConfirm);
       showUser(user);
     } catch (error) {
       registerMessage.textContent =

@@ -18,7 +18,18 @@ if (!jwtSecret) {
 }
 
 app.use(cors({
-  origin: clientOrigin,
+  origin(origin, callback) {
+    const allowedOrigins = [
+      clientOrigin,
+      "http://localhost:3000",
+      "http://127.0.0.1:3000",
+    ];
+    if (!origin || allowedOrigins.includes(origin)) {
+      callback(null, true);
+      return;
+    }
+    callback(null, false);
+  },
   credentials: true,
 }));
 app.use(express.json());
