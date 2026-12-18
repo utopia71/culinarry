@@ -1,18 +1,10 @@
 import type { Recipe } from "./types.js";
 
-export function identity<T>(value: T): T {
-  return value;
-}
-
 export function getProperty<T extends object, K extends keyof T>(
   object: T,
   key: K,
 ): T[K] {
   return object[key];
-}
-
-export function pair<T, U>(first: T, second: U): [T, U] {
-  return [first, second];
 }
 
 export type ApiResult<T, E = string> =

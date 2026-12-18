@@ -9,7 +9,10 @@
     "server": "node server/server.js",
     "seed": "node server/seed.js",
     "watch": "tsc --watch",
-    "serve": "npx serve ."
+    "serve": "npx serve .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test"
   },
   "keywords": [],
   "author": "",
@@ -18,19 +21,21 @@
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
-    "bcryptjs": "^3.0.3",
-    "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "dotenv": "^16.6.1",
     "express": "^5.1.0",
     "jsonwebtoken": "^9.0.3",
-    "jsonwebtoken": "^9.0.3",
     "mysql2": "^3.14.3"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/supertest": "^7.2.1",
     "docx": "^9.16.1",
     "json-server": "^0.17.4",
     "serve": "^14.2.8",
-    "typescript": "^7.0.2"
+    "supertest": "^7.3.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
   }
 }
